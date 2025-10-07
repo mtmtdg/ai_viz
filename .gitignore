@@ -166,3 +166,12 @@ Thumbs.db
 
 # Mac DS_Store Files
 .DS_Store
+
+# chainlit
+.chainlit/**
+!.chainlit/config.toml
+chainlit.md
+.files/
+
+# Debug outputs
+debug_outputs/
