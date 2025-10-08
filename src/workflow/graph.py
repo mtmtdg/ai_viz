@@ -1,12 +1,42 @@
-# pyright: reportUnknownMemberType=none, reportUnknownVariableType=none, reportUnknownParameterType=none
+# pyright: reportUnknownMemberType=none
+# pyright: reportUnknownVariableType=none
+# pyright: reportUnknownParameterType=none
 
 from typing import Literal
 
 from langgraph.graph import END, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-from src.workflow.nodes import analyze_data, execute_code, generate_code
+from src.workflow.nodes import analyzer_node, executor_node, generator_node
 from src.workflow.state import WorkflowState
+
+
+def create_workflow() -> CompiledStateGraph[WorkflowState, None, WorkflowState, WorkflowState]:
+    """创建LangGraph工作流"""
+    workflow: StateGraph[WorkflowState] = StateGraph(WorkflowState)
+
+    # 添加节点
+    workflow.add_node("analyzer_node", analyzer_node)
+    workflow.add_node("generator_node", generator_node)
+    workflow.add_node("executor_node", executor_node)
+
+    # 添加边
+    workflow.set_entry_point("analyzer_node")
+    workflow.add_edge("analyzer_node", "generator_node")
+    workflow.add_edge("generator_node", "executor_node")
+
+    # 添加条件边
+    workflow.add_conditional_edges(
+        "executor_node",
+        should_retry,
+        {
+            "success": END,
+            "retry": "generator_node",
+            "failed": END,
+        },
+    )
+
+    return workflow.compile()
 
 
 def should_retry(state: WorkflowState) -> Literal["success", "retry", "failed"]:
@@ -35,31 +65,3 @@ def should_retry(state: WorkflowState) -> Literal["success", "retry", "failed"]:
         return "failed"
 
     return "retry"
-
-
-def create_workflow() -> CompiledStateGraph[WorkflowState, None, WorkflowState, WorkflowState]:
-    """创建LangGraph工作流"""
-    workflow: StateGraph[WorkflowState] = StateGraph(WorkflowState)
-
-    # 添加节点
-    workflow.add_node("analyze_data", analyze_data)
-    workflow.add_node("generate_code", generate_code)
-    workflow.add_node("execute_code", execute_code)
-
-    # 添加边
-    workflow.set_entry_point("analyze_data")
-    workflow.add_edge("analyze_data", "generate_code")
-    workflow.add_edge("generate_code", "execute_code")
-
-    # 添加条件边
-    workflow.add_conditional_edges(
-        "execute_code",
-        should_retry,
-        {
-            "success": END,
-            "retry": "generate_code",
-            "failed": END,
-        },
-    )
-
-    return workflow.compile()

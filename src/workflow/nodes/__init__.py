@@ -1,5 +1,5 @@
-from src.workflow.nodes.analyze import analyze_data
-from src.workflow.nodes.execute import execute_code
-from src.workflow.nodes.generate import generate_code
+from src.workflow.nodes.analyzer.analyzer import analyzer_node
+from src.workflow.nodes.executor import executor_node
+from src.workflow.nodes.generator.generator import generator_node
 
-__all__ = ["analyze_data", "generate_code", "execute_code"]
+__all__ = ["analyzer_node", "generator_node", "executor_node"]

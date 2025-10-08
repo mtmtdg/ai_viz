@@ -175,3 +175,6 @@ chainlit.md
 
 # Debug outputs
 debug_outputs/
+
+# test file
+*.csv

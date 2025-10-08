@@ -1,7 +1,7 @@
 from typing import Any, Dict
 
 
-def get_analyze_prompt(
+def build_analysis_prompt(
     data_info: Dict[str, Any],
     data_sample: str,
     user_request: str,

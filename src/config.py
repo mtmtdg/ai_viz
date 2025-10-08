@@ -1,4 +1,6 @@
-# pyright: reportUnknownMemberType=none, reportUnknownVariableType=none, reportUntypedBaseClass=none
+# pyright: reportUnknownMemberType=none
+# pyright: reportUnknownVariableType=none
+# pyright: reportUntypedBaseClass=none
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict

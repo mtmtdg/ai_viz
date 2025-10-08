@@ -1,12 +1,20 @@
-# pyright: reportUnknownMemberType=none, reportUnknownVariableType=none, reportUnknownParameterType=none, reportUnknownArgumentType=none
+# pyright: reportUnknownMemberType=none
+# pyright: reportUnknownVariableType=none
+# pyright: reportUnknownParameterType=none
+# pyright: reportUnknownArgumentType=none
 
-from typing import Any, Callable, Dict, List
+from typing import Any, Dict, List
 
 import chainlit as cl
 
 from src.logger import app_logger
+from src.utils.debug import create_debug_dir_if_needed
 from src.utils.trace_context import set_trace_context
 from src.workflow.graph import create_workflow
+from src.workflow.state import WorkflowState
+
+# 全局workflow,应用启动时创建一次,所有请求复用
+_workflow = create_workflow()
 
 
 @cl.on_chat_start
@@ -54,16 +62,16 @@ async def main(message: cl.Message):
     user_request = message.content if message.content else "可视化这个数据"
     app_logger.info(f"处理CSV文件: {csv_path}, 用户需求: {user_request}")
 
+    # 根据配置决定是否创建调试目录
+    debug_dir = create_debug_dir_if_needed()
+    if debug_dir:
+        app_logger.debug(f"创建调试目录: {debug_dir}")
+
     # 创建进度消息
     progress_msg = await cl.Message(content="正在分析数据...").send()
 
     try:
-        # 创建工作流
-        workflow = create_workflow()
-
         # 初始化状态
-        from src.workflow.state import WorkflowState
-
         initial_state = WorkflowState(
             csv_path=csv_path,
             user_request=user_request,
@@ -76,12 +84,12 @@ async def main(message: cl.Message):
             execution_error="",
             retry_count=0,
             max_retries=3,
-            debug_dir="",
+            debug_dir=debug_dir,
         )
 
         # 执行工作流
         app_logger.info("开始执行工作流")
-        result = await workflow.ainvoke(initial_state)
+        result = await _workflow.ainvoke(initial_state)
 
         # 检查最终结果
         if not result.get("execution_success"):
@@ -92,7 +100,7 @@ async def main(message: cl.Message):
 
     except Exception as e:
         app_logger.exception(f"处理请求时发生异常: {e}")
-        progress_msg.content = f"处理失败: {str(e)}"
+        progress_msg.content = f"处理失败: {e}"
         await progress_msg.update()
 
 
@@ -120,8 +128,7 @@ async def _handle_failure(result: Dict[str, Any], progress_msg: cl.Message) -> N
     retry_count = result.get("retry_count", 0)
     app_logger.error(f"图表生成失败(重试{retry_count}次): {error_msg}")
 
-    friendly_error = _make_error_friendly(error_msg)
-    progress_msg.content = f"无法生成图表(已重试{retry_count}次)\n\n错误信息:\n{friendly_error}"
+    progress_msg.content = f"无法生成图表(已重试{retry_count}次)\n\n错误信息:\n{error_msg}"
     await progress_msg.update()
 
 
@@ -164,24 +171,3 @@ def _build_dimension_text(dimension_analysis: Dict[str, Any]) -> List[str]:
         parts.append(f"**处理策略**: {strategy}\n\n")
 
     return parts
-
-
-def _make_error_friendly(error: str) -> str:
-    """将技术错误转换为用户友好的提示"""
-    error_mapping: Dict[str, Callable[[str], str]] = {
-        "KeyError": lambda e: f"数据列名错误,请检查CSV文件的列名\n\n详细: {e}",
-        "Docker镜像": lambda _: "Docker沙盒镜像未构建,请运行: docker build -t dataviz-sandbox:latest ./docker",
-        "SyntaxError": lambda e: f"生成的代码有语法错误\n\n详细: {e}",
-    }
-
-    for key, handler in error_mapping.items():
-        if key in error:
-            return handler(error)
-
-    if "Docker" in error and "连接" in error:
-        return "无法连接到Docker,请确保Docker已启动"
-
-    if "超时" in error or "timeout" in error.lower():
-        return "代码执行时间过长,请简化需求或减少数据量"
-
-    return error

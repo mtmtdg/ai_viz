@@ -1,7 +1,7 @@
 from typing import Any, Dict, Optional
 
 
-def get_generate_prompt(
+def build_generate_prompt(
     analysis_result: Dict[str, Any],
     data_info: Dict[str, Any],
     data_sample: str,
