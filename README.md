@@ -33,31 +33,32 @@ graph LR
 
 ```
 ai_viz/
-├── app.py                      # Chainlit应用入口
+├── app.py                                # Chainlit应用入口
 ├── docker/
-│   └── Dockerfile             # Python沙盒环境镜像
+│   └── Dockerfile                        # Python沙盒环境镜像
 ├── src/
-│   ├── config.py              # 配置管理
-│   ├── logger.py              # 日志配置
-│   ├── prompts/
-│   │   ├── analyze.py         # 分析节点prompt
-│   │   └── generate.py        # 代码生成节点prompt
+│   ├── config.py                         # 配置管理
+│   ├── logger.py                         # 日志配置
 │   ├── sandbox/
-│   │   ├── code_scanner.py    # 代码安全扫描
-│   │   └── docker_executor.py # Docker沙盒执行器
+│   │   ├── code_scanner.py               # 代码安全扫描
+│   │   └── docker_executor.py            # Docker沙盒执行器
 │   ├── utils/
-│   │   ├── temp_files.py      # 临时文件管理
-│   │   └── trace_context.py   # 链路追踪上下文
+│   │   ├── debug.py                      # 调试目录管理
+│   │   ├── debug_writer.py               # 调试文件写入工具
+│   │   └── trace_context.py              # 链路追踪上下文
 │   └── workflow/
-│       ├── graph.py           # LangGraph工作流
-│       ├── state.py           # 状态定义
-│       └── nodes/             # 工作流节点
-│           ├── analyze.py     # 数据分析节点(gpt-5)
-│           ├── generate.py    # 代码生成节点(gpt-5-codex)
-│           ├── execute.py     # 代码执行节点
-│           └── context.py     # 共享上下文
-├── pyproject.toml             # 项目配置和依赖
-└── .chainlit/                 # Chainlit配置
+│       ├── graph.py                      # LangGraph工作流定义
+│       ├── state.py                      # 工作流状态定义
+│       └── nodes/                        # 工作流节点
+│           ├── analyzer/
+│           │   ├── analyzer.py           # 数据分析节点(gpt-5)
+│           │   └── analyzer_prompts.py   # 分析节点prompt
+│           ├── generator/
+│           │   ├── generator.py          # 代码生成节点(gpt-5-codex)
+│           │   └── generator_prompts.py  # 生成节点prompt
+│           └── executor.py               # 代码执行节点(Docker)
+├── pyproject.toml                        # 项目配置和依赖
+└── logs/                                 # 日志文件目录
 ```
 
 ## 快速开始
@@ -65,9 +66,6 @@ ai_viz/
 ### 1. 环境准备
 
 ```bash
-# 安装uv包管理器
-curl -LsSf https://astral.sh/uv/install.sh | sh
-
 # 安装依赖
 uv sync
 
