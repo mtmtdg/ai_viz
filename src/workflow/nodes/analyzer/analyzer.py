@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Dict, cast
 
 import pandas as pd
+from chainlit import Step
 from langchain_openai import ChatOpenAI
 
 from src.config import settings
@@ -33,27 +34,36 @@ async def analyzer_node(state: WorkflowState) -> WorkflowState:
     csv_path = input_state["csv_path"]
     user_request = input_state["user_request"]
 
-    app_logger.info("开始分析数据")
+    async with Step(name="分析数据", type="llm") as step:
+        app_logger.info("开始分析数据")
 
-    # 验证CSV文件
-    _validate_csv_data(csv_path)
+        # 验证CSV文件
+        _validate_csv_data(csv_path)
 
-    # 提取CSV数据特征
-    data_info, data_sample = _extract_csv_features(csv_path)
+        # 提取CSV数据特征
+        data_info, data_sample = _extract_csv_features(csv_path)
 
-    # 构建分析prompt
-    prompt = build_analysis_prompt(data_info, data_sample, user_request)
+        # 设置step输入
+        step.input = f"CSV文件: {csv_path}\n用户需求: {user_request}\n数据列: {', '.join(data_info['columns'])}"
 
-    # 调用LLM分析
-    app_logger.info("调用LLM进行数据分析(模型: gpt-5)")
-    response = await llm_analyze.ainvoke(prompt)
-    content = response.text()
+        # 构建分析prompt
+        prompt = build_analysis_prompt(data_info, data_sample, user_request)
 
-    # 解析LLM输出
-    analysis_result = _parse_llm_json_output(content)
+        # 调用LLM分析
+        app_logger.info("调用LLM进行数据分析(模型: gpt-5)")
+        response = await llm_analyze.ainvoke(prompt)
+        content = response.text()
 
-    app_logger.info(f"数据分析完成: {analysis_result['chart_type']}")
-    app_logger.debug(f"分析结果: {json.dumps(analysis_result, ensure_ascii=False)}")
+        # 解析LLM输出
+        analysis_result = _parse_llm_json_output(content)
+
+        app_logger.info(f"数据分析完成: {analysis_result['chart_type']}")
+        app_logger.debug(f"分析结果: {json.dumps(analysis_result, ensure_ascii=False)}")
+
+        # 设置step输出
+        chart_type = analysis_result.get("chart_type", "未知")
+        reason = analysis_result.get("reason", "")
+        step.output = f"图表类型: {chart_type}\n选择理由: {reason}"
 
     output_state = cast(
         WorkflowState,

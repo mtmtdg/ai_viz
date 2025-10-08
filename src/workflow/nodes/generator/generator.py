@@ -2,6 +2,7 @@ import re
 from pathlib import Path
 from typing import cast
 
+from chainlit import Step
 from openai import AsyncOpenAI
 
 from src.config import settings
@@ -27,32 +28,49 @@ async def generator_node(state: WorkflowState) -> WorkflowState:
     # 提取输入
     error_feedback = input_state["execution_error"]
     previous_code = input_state["generated_code"]
+    retry_count = input_state["retry_count"]
 
-    # 记录重试日志
-    if error_feedback and previous_code:
-        app_logger.info("上次代码执行出错,现在再次生成代码")
+    # 确定step名称
+    step_name = f"生成代码(重试{retry_count})" if retry_count > 0 else "生成代码"
 
-    # 构建prompt
-    prompt = build_generate_prompt(
-        input_state["analysis_result"],
-        input_state["data_info"],
-        input_state["data_sample"],
-        input_state["user_request"],
-        error_feedback if error_feedback else None,
-        previous_code if error_feedback else None,
-    )
+    async with Step(name=step_name, type="llm") as step:
+        # 记录重试日志
+        if error_feedback and previous_code:
+            app_logger.info("上次代码执行出错,现在再次生成代码")
 
-    _log_prompt(prompt)
+        # 设置step输入
+        chart_type = input_state["analysis_result"].get("chart_type", "未知")
+        if error_feedback:
+            error_preview = error_feedback[:200] + "..." if len(error_feedback) > 200 else error_feedback
+            step.input = f"图表类型: {chart_type}\n上次执行错误: {error_preview}"
+        else:
+            step.input = f"图表类型: {chart_type}\n用户需求: {input_state['user_request']}"
 
-    # 调用LLM生成代码
-    app_logger.info("调用LLM生成可视化代码(模型: gpt-5-codex)")
-    response = await openai_client.responses.create(
-        model="gpt-5-codex",
-        input=[{"role": "user", "content": prompt}],
-    )
-    code = _clean_code(response.output_text)
+        # 构建prompt
+        prompt = build_generate_prompt(
+            input_state["analysis_result"],
+            input_state["data_info"],
+            input_state["data_sample"],
+            input_state["user_request"],
+            error_feedback if error_feedback else None,
+            previous_code if error_feedback else None,
+        )
 
-    _log_generated_code(code)
+        _log_prompt(prompt)
+
+        # 调用LLM生成代码
+        app_logger.info("调用LLM生成可视化代码(模型: gpt-5-codex)")
+        response = await openai_client.responses.create(
+            model="gpt-5-codex",
+            input=[{"role": "user", "content": prompt}],
+        )
+        code = _clean_code(response.output_text)
+
+        _log_generated_code(code)
+
+        # 设置step输出
+        code_preview = code[:200] + "..." if len(code) > 200 else code
+        step.output = f"生成代码({len(code)}字符):\n```python\n{code_preview}\n```"
 
     # 构建输出状态
     output_state = cast(WorkflowState, input_state | {"generated_code": code})

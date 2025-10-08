@@ -67,9 +67,6 @@ async def main(message: cl.Message):
     if debug_dir:
         app_logger.debug(f"创建调试目录: {debug_dir}")
 
-    # 创建进度消息
-    progress_msg = await cl.Message(content="正在分析数据...").send()
-
     try:
         # 初始化状态
         initial_state = WorkflowState(
@@ -93,27 +90,23 @@ async def main(message: cl.Message):
 
         # 检查最终结果
         if not result.get("execution_success"):
-            await _handle_failure(result, progress_msg)
+            await _handle_failure(result)
             return
 
-        await _handle_success(result, progress_msg)
+        await _handle_success(result)
 
     except Exception as e:
         app_logger.exception(f"处理请求时发生异常: {e}")
-        progress_msg.content = f"处理失败: {e}"
-        await progress_msg.update()
+        await cl.Message(content=f"处理失败: {e}").send()
 
 
-async def _handle_success(result: Dict[str, Any], progress_msg: cl.Message) -> None:
+async def _handle_success(result: Dict[str, Any]) -> None:
     """处理执行成功的情况"""
     output_image_path = result["output_image_path"]
     analysis_result = result.get("analysis_result", {})
 
     app_logger.info("图表生成成功")
     app_logger.debug(f"图表保存位置: {output_image_path}")
-
-    progress_msg.content = "图表生成成功!"
-    await progress_msg.update()
 
     analysis_text = _build_analysis_text(analysis_result)
     await cl.Message(
@@ -122,14 +115,13 @@ async def _handle_success(result: Dict[str, Any], progress_msg: cl.Message) -> N
     ).send()
 
 
-async def _handle_failure(result: Dict[str, Any], progress_msg: cl.Message) -> None:
+async def _handle_failure(result: Dict[str, Any]) -> None:
     """处理执行失败的情况"""
     error_msg = result.get("execution_error", "未知错误")
     retry_count = result.get("retry_count", 0)
     app_logger.error(f"图表生成失败(重试{retry_count}次): {error_msg}")
 
-    progress_msg.content = f"无法生成图表(已重试{retry_count}次)\n\n错误信息:\n{error_msg}"
-    await progress_msg.update()
+    await cl.Message(content=f"无法生成图表(已重试{retry_count}次)\n\n错误信息:\n{error_msg}").send()
 
 
 def _build_analysis_text(analysis_result: Dict[str, Any]) -> str:
