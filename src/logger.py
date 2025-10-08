@@ -11,7 +11,7 @@ from src.utils.trace_context import get_thread_id, get_trace_id, get_user_id
 
 # 配置第三方库的日志级别(在配置logger之前)
 logging.getLogger("httpx").setLevel(logging.WARNING)
-logging.getLogger("chainlit").setLevel(logging.WARNING)
+logging.getLogger("chainlit").setLevel(logging.ERROR)
 logging.getLogger("openai").setLevel(logging.WARNING)
 logging.getLogger("docker").setLevel(logging.WARNING)
 
