@@ -35,6 +35,9 @@ async def analyzer_node(state: WorkflowState) -> WorkflowState:
 
     app_logger.info("开始分析数据")
 
+    # 验证CSV文件
+    _validate_csv_data(csv_path)
+
     # 提取CSV数据特征
     data_info, data_sample = _extract_csv_features(csv_path)
 
@@ -66,6 +69,25 @@ async def analyzer_node(state: WorkflowState) -> WorkflowState:
         _save_analyzer_debug(input_state, output_state)
 
     return output_state
+
+
+def _validate_csv_data(csv_path: str) -> None:
+    """
+    验证CSV数据是否有效
+
+    Args:
+        csv_path: CSV文件路径
+
+    Raises:
+        ValueError: CSV文件为空或无数据
+    """
+    df = pd.read_csv(csv_path)
+
+    if df.empty:
+        raise ValueError("CSV文件只有表头或无数据,无法生成可视化")
+
+    if len(df.columns) == 0:
+        raise ValueError("CSV文件没有列,无法生成可视化")
 
 
 def _extract_csv_features(csv_path: str) -> tuple[Dict[str, Any], str]:
