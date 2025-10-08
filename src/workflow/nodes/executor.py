@@ -1,11 +1,10 @@
-import shutil
-from pathlib import Path
 from typing import cast
 
 from chainlit import Step, make_async
 
 from src.logger import app_logger
 from src.sandbox.docker_executor import execute_in_docker
+from src.utils.debug_writer import DebugWriter
 from src.workflow.state import WorkflowState
 
 
@@ -117,31 +116,16 @@ async def executor_node(state: WorkflowState) -> WorkflowState:
 
 def _save_success_debug(input_state: WorkflowState, output_state: WorkflowState) -> None:
     """保存执行成功的调试信息"""
-    try:
-        debug_dir = Path(input_state["debug_dir"])
-        output_path = output_state["output_image_path"]
+    writer = DebugWriter(input_state["debug_dir"], input_state["retry_count"])
+    output_path = output_state["output_image_path"]
 
-        image_file = debug_dir / "output.png"
-        shutil.copy(output_path, image_file)
-        app_logger.debug(f"复制输出图片: {image_file}")
-
-        success_file = debug_dir / "03_execution_success.txt"
-        success_file.write_text(f"执行成功\n输出图片: {output_path}", encoding="utf-8")
-        app_logger.debug(f"创建调试文件: {success_file}")
-    except Exception as e:
-        app_logger.warning(f"保存调试文件失败: {e}")
+    writer.copy_file(output_path, "output.png")
+    writer.save_text("03_execution_success.txt", f"执行成功\n输出图片: {output_path}", use_retry_suffix=False)
 
 
 def _save_failure_debug(input_state: WorkflowState, output_state: WorkflowState) -> None:
     """保存执行失败的调试信息"""
-    try:
-        debug_dir = Path(input_state["debug_dir"])
-        retry_count = input_state["retry_count"]
-        retry_suffix = f"_retry{retry_count}" if retry_count > 0 else ""
+    writer = DebugWriter(input_state["debug_dir"], input_state["retry_count"])
+    error_msg = output_state["execution_error"]
 
-        error_msg = output_state["execution_error"]
-        error_file = debug_dir / f"03_execution_error{retry_suffix}.txt"
-        error_file.write_text(error_msg, encoding="utf-8")
-        app_logger.debug(f"创建调试文件: {error_file}")
-    except Exception as e:
-        app_logger.warning(f"保存调试文件失败: {e}")
+    writer.save_text("03_execution_error.txt", error_msg)

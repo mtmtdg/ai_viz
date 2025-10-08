@@ -2,7 +2,6 @@
 
 import json
 import re
-from pathlib import Path
 from typing import Any, Dict, cast
 
 import pandas as pd
@@ -11,6 +10,7 @@ from langchain_openai import ChatOpenAI
 
 from src.config import settings
 from src.logger import app_logger
+from src.utils.debug_writer import DebugWriter
 from src.workflow.nodes.analyzer.analyzer_prompts import build_analysis_prompt
 from src.workflow.state import WorkflowState
 
@@ -144,17 +144,13 @@ def _parse_llm_json_output(content: str) -> Dict[str, Any]:
 
 def _save_analyzer_debug(input_state: WorkflowState, output_state: WorkflowState) -> None:
     """保存分析节点的调试信息"""
-    try:
-        debug_output = {
-            "user_request": input_state["user_request"],
-            "data_info": output_state["data_info"],
-            "data_sample": output_state["data_sample"],
-            "analysis_result": output_state["analysis_result"],
-        }
+    writer = DebugWriter(input_state["debug_dir"], input_state["retry_count"])
 
-        debug_dir = Path(input_state["debug_dir"])
-        debug_file = debug_dir / "01_analyze_result.json"
-        debug_file.write_text(json.dumps(debug_output, ensure_ascii=False, indent=2), encoding="utf-8")
-        app_logger.debug(f"创建调试文件: {debug_file}")
-    except Exception as e:
-        app_logger.warning(f"保存调试文件失败: {e}")
+    debug_output = {
+        "user_request": input_state["user_request"],
+        "data_info": output_state["data_info"],
+        "data_sample": output_state["data_sample"],
+        "analysis_result": output_state["analysis_result"],
+    }
+
+    writer.save_json("01_analyze_result", debug_output)

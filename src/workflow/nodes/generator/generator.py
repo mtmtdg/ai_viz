@@ -1,5 +1,4 @@
 import re
-from pathlib import Path
 from typing import cast
 
 from chainlit import Step
@@ -7,6 +6,7 @@ from openai import AsyncOpenAI
 
 from src.config import settings
 from src.logger import app_logger
+from src.utils.debug_writer import DebugWriter
 from src.workflow.nodes.generator.generator_prompts import build_generate_prompt
 from src.workflow.state import WorkflowState
 
@@ -111,29 +111,18 @@ def _log_generated_code(code: str) -> None:
 
 def _save_generator_debug(input_state: WorkflowState, output_state: WorkflowState) -> None:
     """保存代码生成节点的调试信息"""
-    try:
-        debug_dir = Path(input_state["debug_dir"])
-        retry_count = input_state["retry_count"]
-        retry_suffix = f"_retry{retry_count}" if retry_count > 0 else ""
+    writer = DebugWriter(input_state["debug_dir"], input_state["retry_count"])
 
-        # 保存生成的代码
-        generated_code = output_state["generated_code"]
-        code_file = debug_dir / f"02_generated_code{retry_suffix}.py"
-        code_file.write_text(generated_code, encoding="utf-8")
-        app_logger.debug(f"创建调试文件: {code_file}")
+    # 保存生成的代码
+    generated_code = output_state["generated_code"]
+    writer.save_code("02_generated_code.py", generated_code)
 
-        # 保存错误反馈(如果是重试)
-        error_feedback = input_state["execution_error"]
-        if error_feedback:
-            error_file = debug_dir / f"02_error_feedback{retry_suffix}.txt"
-            error_file.write_text(error_feedback, encoding="utf-8")
-            app_logger.debug(f"创建调试文件: {error_file}")
+    # 保存错误反馈(如果是重试)
+    error_feedback = input_state["execution_error"]
+    if error_feedback:
+        writer.save_text("02_error_feedback.txt", error_feedback)
 
-        # 保存上次代码(如果有错误且有上次代码)
-        previous_code = input_state["generated_code"]
-        if error_feedback and previous_code:
-            previous_file = debug_dir / f"02_previous_code{retry_suffix}.txt"
-            previous_file.write_text(previous_code, encoding="utf-8")
-            app_logger.debug(f"创建调试文件: {previous_file}")
-    except Exception as e:
-        app_logger.warning(f"保存调试文件失败: {e}")
+    # 保存上次代码(如果有错误且有上次代码)
+    previous_code = input_state["generated_code"]
+    if error_feedback and previous_code:
+        writer.save_text("02_previous_code.txt", previous_code)
