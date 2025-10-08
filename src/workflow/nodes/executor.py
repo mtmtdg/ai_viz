@@ -9,6 +9,49 @@ from src.sandbox.docker_executor import execute_in_docker
 from src.workflow.state import WorkflowState
 
 
+def _handle_execution_failure(
+    input_state: WorkflowState,
+    error_msg: str,
+    container_output: bytes,
+    step: Step,
+) -> WorkflowState:
+    """
+    统一处理代码执行失败的情况
+
+    Args:
+        input_state: 输入状态
+        error_msg: 错误描述信息
+        container_output: Docker容器的原始输出
+        step: Chainlit Step对象,用于设置输出
+
+    Returns:
+        更新后的失败状态
+    """
+    app_logger.error(error_msg)
+    combined_output_str = container_output.decode("utf-8")
+    app_logger.debug(f"容器输出:\n{combined_output_str}")
+
+    # 设置step输出(失败)
+    error_preview = combined_output_str[:300] + "..." if len(combined_output_str) > 300 else combined_output_str
+    step.output = f"{error_msg}:\n{error_preview}"
+
+    output_state = cast(
+        WorkflowState,
+        input_state
+        | {
+            "execution_success": False,
+            "output_image_path": "",
+            "execution_error": combined_output_str,
+            "retry_count": input_state["retry_count"] + 1,
+        },
+    )
+
+    if input_state["debug_dir"]:
+        _save_failure_debug(input_state, output_state)
+
+    return output_state
+
+
 async def executor_node(state: WorkflowState) -> WorkflowState:
     """
     代码执行节点: 在Docker沙盒中执行生成的代码
@@ -41,55 +84,14 @@ async def executor_node(state: WorkflowState) -> WorkflowState:
 
         # 失败路径: early return
         if result.exit_code != 0:
-            app_logger.error(f"代码执行失败(退出码{result.exit_code})")
-            combined_output_str = result.combined_output.decode("utf-8")
-            app_logger.debug(f"容器输出:\n{combined_output_str}")
-
-            # 设置step输出(失败)
-            error_preview = combined_output_str[:300] + "..." if len(combined_output_str) > 300 else combined_output_str
-            step.output = f"执行失败(退出码{result.exit_code}):\n{error_preview}"
-
-            output_state = cast(
-                WorkflowState,
-                input_state
-                | {
-                    "execution_success": False,
-                    "output_image_path": "",
-                    "execution_error": combined_output_str,
-                    "retry_count": input_state["retry_count"] + 1,
-                },
+            return _handle_execution_failure(
+                input_state, f"代码执行失败(退出码{result.exit_code})", result.combined_output, step
             )
-
-            if input_state["debug_dir"]:
-                _save_failure_debug(input_state, output_state)
-
-            return output_state
 
         # 2. 从sandbox获取生成的文件(output.png)
         output_png = result.workspace_dir / "output.png"
         if not output_png.exists():
-            app_logger.error("未生成output.png")
-            combined_output_str = result.combined_output.decode("utf-8")
-            app_logger.debug(f"容器输出:\n{combined_output_str}")
-
-            # 设置step输出(失败)
-            step.output = f"未生成output.png\n容器输出: {combined_output_str[:200]}..."
-
-            output_state = cast(
-                WorkflowState,
-                input_state
-                | {
-                    "execution_success": False,
-                    "output_image_path": "",
-                    "execution_error": f"未生成output.png\n容器输出:\n{combined_output_str}",
-                    "retry_count": input_state["retry_count"] + 1,
-                },
-            )
-
-            if input_state["debug_dir"]:
-                _save_failure_debug(input_state, output_state)
-
-            return output_state
+            return _handle_execution_failure(input_state, "未生成output.png", result.combined_output, step)
 
         # 成功路径
         app_logger.info("代码执行成功,已生成图片")
